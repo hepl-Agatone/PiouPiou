@@ -1,26 +1,47 @@
-# Tests sur breadboard
+# Tests sur breadboard – méthode V4
 
-Validation progressive, un bloc à la fois. Alimentation : LiPo.
+Validation progressive, un bloc à la fois. Alimentation : LiPo. Mesures au voltmètre, LED témoin
+(1 kΩ depuis le rail +, cathode sur le drain de Q1) qui s'allume quand le « bouton » est appuyé.
+Câblage : [`hardware/cablage_v4.md`](../hardware/cablage_v4.md).
 
-| Étape | Test | Résultat | Statut |
+## T1–T10 : circuit seul (sans TimerCam)
+
+| Test | Action | Attendu | Statut |
 |---|---|---|---|
-| 1 | PIR seul : temps de stabilisation à la mise sous tension | ≈ 1 s | ✅ |
-| 1 | PIR seul : durée de l'impulsion pour un passage de main | ≈ 2 s | ✅ |
-| 1 | PIR seul : redéclenchement en mouvement continu | Sortie maintenue haute | ✅ |
-| 2 | Bascule 1 : SET / RESET manuels | Conforme à la table de vérité | ✅ |
-| 2 | Bascule 1 : SET = RESET = 1 | Q = 1 (état interdit, conforme datasheet) | ✅ |
-| 2 | Bascule 1 : mémorisation du passage (PIR sur CLK1) | LED témoin reste allumée | ✅ |
-| 3 | Bascule 2 : blocage (SET2) puis mouvements répétés | Aucun réveil pendant le blocage | ✅ |
-| 3 | Bascule 2 : réarmement (RESET2) | Le PIR rallume la LED | ✅ |
-| 4 | Q1 (2N7000) : tension de drain, Q1 = 1, pull-up 2,2 kΩ | À mesurer | ⏳ |
-| 5 | Q2 (IRLZ44N) + LED IR | À mesurer | ⏳ |
-| 6 | TimerCam seule : extinction et réveil par la RTC | À tester | ⏳ |
-| 7–8 | Système complet sur batterie | À tester | ⏳ |
+| T1 | Alimentation, CD4013 seul | VDD = VBAT (broche 14), VSS = 0 V | ✅ |
+| T2 | SET2 (16j) à + puis retiré | Q̄2 = 0 V | ✅ |
+| T3 | RESET2 (14j) à + puis retiré | Q̄2 ≈ VBAT | ✅ |
+| T4 | PIR seul, main devant | OUT ≈ 3 V pendant ≈ 2 s, puis 0 V | ✅ |
+| T5 | Grille Q1 avec 1,2 kΩ / 2,2 kΩ | Suit la sortie du PIR | ✅ |
+| T6 | Q1 seul (source à la masse), PIR actif | LED témoin allumée | ✅ |
+| T7 | Q1 + Q3 en série, armé (Q̄2 = 1) | Source Q1 ≈ 0 V, LED allumée | ✅ |
+| T8 | Bloqué (Q̄2 = 0), main devant | LED éteinte | ✅ |
+| T9 | Réarmement, main devant | LED allumée de nouveau | ✅ |
+| T10 | Cycle complet : armé → bloqué → réarmé | Conforme aux 3 états | ✅ |
+
+## Paliers avec la TimerCam
+
+Codes : [`firmware/tests/`](../firmware/tests/).
+
+| Palier | Objectif | Statut |
+|---|---|---|
+| 1 | L'ESP32 pilote la bascule (G13 = bloquer, G4 = réarmer) | ✅ |
+| 2 | Extinction (G33 = 0) et réveil par le timer du BM8563, sur LiPo | ✅ réveil après 32 s |
+| 3 | Cycle complet sans Wi-Fi : réveil PIR → blocage → réarmement RTC → heartbeat | ⏳ |
+| 4 | Firmware final : photo, Wi-Fi, MQTT vers le Pi | ⏳ |
 
 ## Problèmes rencontrés et solutions
 
 | Problème | Cause | Solution |
 |---|---|---|
-| Le reset ne fonctionnait pas, SET1 mesuré à 4 V | Fil de SET1 relié au rail + | SET1 ramené à la masse ; SET = RESET = 1 donne Q = 1 |
-| Q1 à 3,25 V malgré RESET1 = 1 | CD4013 en miroir par rapport au plan (broche 1 en 13e et non 13f) | Repérage de la broche 1 sur la datasheet, inversion des moitiés a-e / f-j |
-| Le blocage n'éteignait pas la LED | SET1 resté à 1 après le test manuel | SET1 définitivement à la masse |
+| Reset sans effet, SET1 à 4 V | Fil de SET1 relié au rail + | Entrées de la bascule 1 à la masse |
+| Q à 3,25 V malgré RESET = 1 | CD4013 monté en miroir (broche 1 en 13e) | Repérage de l'encoche, plan recalé |
+| V3 : PIR muet, sortie à 0,8 V | PIR alimenté par Q̄2 : la sortie du CD4013 ne fournit pas le courant | Abandon de V3, passage à la porte ET V4 |
+| LED témoin inversée | Patte de résistance contre la languette (drain) de l'IRLZ44N | IRLZ44N redressé, languette dégagée |
+| 1,5 V entre les deux transistors | Fil de pontage 22g → rail − oublié, 2N7000 mal orienté | Fil retiré, 2N7000 remis S-G-D |
+| Aucune détection | PIR défectueux (OUT bloqué à 0 V) | PIR remplacé |
+| Mesures incohérentes | Mauvais trou mesuré (13d au lieu de 13g) | Mesure au plus près de la broche |
+| Grille ≈ 2,1 V seulement | Pont 1,2 kΩ / 2,2 kΩ divise la sortie du PIR | Pull-down de 1 MΩ dans la version finale |
+| Palier 2 ne démarre pas sur LiPo | La TimerCam ne s'allume que via le bouton PWR | Premier démarrage par le bouton, ensuite la RTC prend le relais |
+
+Historique des tests de la méthode V2 (deux bascules) : voir l'historique Git de ce fichier.

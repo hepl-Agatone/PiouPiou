@@ -11,9 +11,10 @@ infrarouge, part en MQTT vers un Raspberry Pi qui la stocke dans MariaDB et l'af
 ```mermaid
 flowchart LR
     subgraph N["Nœud (dans le nichoir)"]
-        PIR[PIR SR602] -->|front montant| FF[CD4013<br/>réveil + blocage]
-        FF -->|faux appui PWR| CAM[TimerCam<br/>ESP32 + OV3660 + RTC]
-        CAM -->|G13 / G4| FF
+        PIR[PIR SR602] --> AND[IRLZ44N + 2N7000<br/>porte ET]
+        FF[CD4013<br/>armé / bloqué] -->|Q̄2| AND
+        AND -->|faux appui PWR| CAM[TimerCam<br/>ESP32 + OV3660 + RTC]
+        CAM -->|G13 bloque / G4 réarme| FF
         CAM -->|G4| IR[LED IR]
         BAT[LiPo 2000 mAh] -.-> PIR & FF & CAM
     end
@@ -30,7 +31,8 @@ flowchart LR
 ## Fonctionnement
 
 1. **Repos** : l'ESP32 est hors tension. Seuls la RTC, le PIR et le CD4013 consomment (≈ 23 µA).
-2. **Un oiseau bouge** : le PIR fait basculer le CD4013, qui « appuie » électroniquement sur le bouton d'allumage.
+2. **Un oiseau bouge** : si la bascule est armée, le PIR et Q̄2 rendent passants les deux transistors en série,
+   qui « appuient » électroniquement sur le bouton d'allumage (USER_SWC).
 3. **Photo** : l'ESP32 bloque le PIR, prend la photo avec la LED IR, l'envoie en MQTT avec le niveau de batterie.
 4. **Délai de 5 min** : la carte se coupe ; le PIR reste bloqué par la 2ᵉ bascule, même si l'oiseau reste dans le nid.
 5. **Réarmement** : la RTC rallume la carte un instant pour réactiver le PIR.
@@ -40,9 +42,9 @@ flowchart LR
 
 | Dossier | Contenu |
 |---|---|
-| [`firmware/`](firmware/) | Code de la TimerCam (Arduino) |
+| [`firmware/`](firmware/) | Code de la TimerCam (Arduino) et codes de test par palier |
 | [`server/`](server/) | Raspberry Pi : listener MQTT, base MariaDB, galerie Flask |
-| [`hardware/`](hardware/) | Schéma de câblage, nomenclature, principe du réveil |
+| [`hardware/`](hardware/) | Méthode de réveil V4, nomenclature, câblage trou par trou |
 | [`docs/`](docs/) | Tests sur breadboard, mesures, rapport |
 | [`labs/pico/`](labs/pico/) | Labos du cours sur Raspberry Pi Pico |
 
@@ -64,11 +66,13 @@ flowchart LR
 
 ## Avancement
 
-- [x] Logique de réveil et de blocage du PIR validée sur breadboard ([détails](docs/tests_breadboard.md))
-- [x] Firmware : séquences PIR / fin du délai / heartbeat
+- [x] Méthode de réveil V4 validée sur breadboard, tests T1–T10 ([détails](docs/tests_breadboard.md))
+- [x] Firmware : séquences PIR / fin du délai / heartbeat, Wi-Fi rapide ([bilan](docs/bilan_energetique.md))
 - [x] Serveur : listener, base de données, galerie
-- [ ] Test du firmware sur la TimerCam (extinction, réveil RTC)
-- [ ] Système complet sur batterie
+- [x] Palier 1 : l'ESP32 pilote la bascule
+- [x] Palier 2 : extinction et réveil par la RTC sur LiPo
+- [ ] Palier 3 : cycle complet sans Wi-Fi (USER_SWC soudé)
+- [ ] Palier 4 : firmware final et Raspberry Pi
 - [ ] Mesures de consommation et bilan d'autonomie
 - [ ] Breakout soudée et intégration dans le nichoir
 - [ ] Rapport
