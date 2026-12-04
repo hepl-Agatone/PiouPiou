@@ -1,49 +1,64 @@
-# Hardware
+# Hardware – méthode de réveil V4
 
-![Schéma de câblage](schema_cablage.png)
+Au repos, la TimerCam est **réellement hors tension** (FET3 bloqué). Le PIR la rallume en tirant
+**USER_SWC** (le bouton PWR) à la masse, mais seulement si la bascule 2 du CD4013 l'autorise :
+les deux transistors en série forment une **porte ET**.
 
-`schema_cablage.html` : version complète à ouvrir dans un navigateur (schéma, états des bascules,
-séquences, liste des connexions, tests au banc, architecture globale).
+```
+VBAT ── PIR ──OUT──[1,2 kΩ]──┬── grille Q1 IRLZ44N        drain Q1 ── USER_SWC (bouton PWR TimerCam)
+                             └─[2,2 kΩ → 1 MΩ]── GND        source Q1 ── drain Q3 2N7000
+CD4013 bascule 2 : Q̄2 ──────────────────────────────────── grille Q3, source Q3 ── GND
+                   SET2 ← G13 (bloquer)   RESET2 ← G4 (réarmer)
+```
 
-## Principe du réveil
+| Q̄2 | PIR | Bouton | Résultat |
+|---|---|---|---|
+| 1 (armé) | 0 | relâché | veille |
+| 1 (armé) | 1 | **appuyé** | **la TimerCam s'allume** |
+| 0 (bloqué) | 1 | relâché | mouvement ignoré (délai de 5 min) |
 
-Au repos, l'ESP32 est **réellement hors tension** (FET3 bloqué). Restent alimentés : RTC BM8563, PIR et CD4013 (~23 µA).
+## Séquence
 
-1. Le PIR produit un front montant sur CLK1 : la bascule 1 passe à Q1 = 1.
-2. Q1 commande le 2N7000, qui tire USER_SWC à la masse (« faux appui » sur le bouton PWR) : la carte s'allume.
-3. L'ESP32 maintient son alimentation (G33 = 1), puis envoie une impulsion sur **G13 → SET2**.
-   Q2 = 1 force RESET1 : le faux appui est relâché et **le PIR est bloqué**, même si l'oiseau bouge.
-4. Photo, MQTT, puis compte à rebours RTC de 5 min et coupure (G33 = 0).
-5. Fin du délai : la RTC rallume la carte, l'ESP32 envoie une impulsion sur **G4 → RESET2** : le PIR est réarmé.
+1. Un oiseau bouge : PIR = 1, Q1 et Q3 conduisent, la carte s'allume.
+2. L'ESP32 maintient l'alimentation (G33 = 1) puis envoie une impulsion **G13 → SET2** : Q̄2 = 0, le bouton est relâché.
+3. Photo (G4 = 1 pour la LED IR, ce qui réarme la bascule), puis nouvelle impulsion G13 pour rebloquer.
+4. Envoi MQTT, compte à rebours de 5 min dans le BM8563, G33 = 0.
+5. Fin du délai : le BM8563 rallume la carte (GPIO37 = 0), impulsion **G4 → RESET2** : Q̄2 = 1, PIR réarmé.
 
 ## Nomenclature
 
 | Réf. | Composant | Rôle |
 |---|---|---|
-| U1 | PIR SR602 | Détection (≈ 20 µA au repos, impulsion ≈ 2 s, redéclenchable) |
-| U2 | CD4013 | Bascule 1 : mémorise le front du PIR. Bascule 2 : blocage du PIR pendant le délai |
-| Q1 | 2N7000 (TO-92, S-G-D) | Faux appui sur le bouton PWR (~40 µA à commuter) |
-| Q2 | IRLZ44N (TO-220, G-D-S, languette = drain) | LED IR, logic-level : conduit pleinement avec G4 à 3,3 V |
-| D1 | LED IR | Éclairage pendant la photo |
-| R1, R5 | 1 kΩ | Résistances de grille |
-| R2 | 1 MΩ | Pull-down de la grille de Q1 |
-| R3, R6 | 100 kΩ | Pull-down de G13 et G4 quand l'ESP32 est coupé (indispensables) |
-| R4 | 47 Ω, 1/4 W | Courant de la LED IR (≈ 40 à 54 mA selon VBAT) |
-| R7 + C3 | 100 Ω + 10 µF | Filtre de l'alimentation du PIR (évite les faux déclenchements pendant le Wi-Fi) |
-| R8 + C5 | 1 kΩ + 1 nF | Filtre de l'horloge CLK1 (τ = 1 µs, < 15 µs max datasheet) |
-| R9 + JP1 | 1 Ω + cavalier | Shunt de mesure du courant (cavalier en place en usage normal) |
-| C1, C4 | 100 nF | Découplage du CD4013 et du PIR |
-| C2 | 47 µF céramique | Réserve pour les pics de courant Wi-Fi (300–500 mA) |
-| BT1 | LiPo 3,7 V 2000 mAh | Source d'énergie |
+| U1 | PIR SR602 | Détection, alimenté en permanence (≈ 20 µA) |
+| U2 | CD4013 | Bascule 2 = mémoire armé / bloqué ; bascule 1 inutilisée (entrées à la masse) |
+| Q1 | IRLZ44N (TO-220, G-D-S, languette = drain) | Commandé par le PIR, drain sur USER_SWC ; logic-level |
+| Q3 | 2N7000 (TO-92, S-G-D) | En série sous Q1, commandé par Q̄2 |
+| R1 | 1,2 kΩ | Sortie du PIR → grille de Q1 |
+| R2 | 2,2 kΩ (breadboard) / **1 MΩ** (final) | Pull-down de la grille de Q1 |
+| R3, R4 | 2,2 kΩ (breadboard) / **100 kΩ** (final) | Pull-down de G13 et G4 quand l'ESP32 est coupé |
+
+Câblage trou par trou sur la breadboard : [`cablage_v4.md`](cablage_v4.md).
+
+## Historique des versions
+
+| Version | Principe | Résultat |
+|---|---|---|
+| Deep sleep | ESP32 en veille, PIR sur une broche de réveil | Écartée : carte alimentée, ≥ 1 mA (pont R28/R29 seul ≈ 1 mA) |
+| V2 | Deux bascules : mémoire du front + blocage ([schéma](schema_cablage_v2.png)) | Fonctionne, remplacée par plus simple |
+| V3 | PIR alimenté par la sortie Q̄2 | Échec : la sortie du CD4013 tombe à 0,8 V |
+| **V4** | **Porte ET IRLZ44N + 2N7000** | **Validée sur breadboard (T1–T10)** |
 
 ## Points d'attention
 
-- **Ne jamais mettre G13 et G4 à 1 en même temps** : SET2 = RESET2 = 1 est un état interdit (Q = Q̄ = 1).
-- Toutes les entrées CMOS inutilisées sont reliées à un niveau fixe (SET1, D2, CLK2).
-- CD4013 : alimentation **3 V minimum** (datasheet TI) : le firmware ne prend plus de photo sous 3,3 V de batterie.
-- Avec l'USB branché, la carte ne peut pas se couper : les tests d'extinction se font sur batterie.
+- IRLZ44N debout, languette isolée : une patte de résistance contre la languette relie l'entrée au drain.
+- Ne jamais mettre G13 et G4 à 1 en même temps (SET2 = RESET2 = 1 : état interdit).
+- CD4013 alimenté à 3 V minimum : le firmware ne prend plus de photo sous 3,3 V de batterie.
+- Broche « 5V » du Grove = VSYS : jamais branchée.
+- Avec l'USB branché, la carte ne peut pas se couper.
 
 ## Datasheets
 
-- [M5Stack TimerCam](https://docs.m5stack.com/en/unit/TimerCamera) ([schéma](https://m5stack-doc.oss-cn-shenzhen.aliyuncs.com/1042/Sch_M5TimerCAM.pdf))
+- [M5Stack TimerCam](https://docs.m5stack.com/en/unit/TimerCamera)
 - [CD4013B (Texas Instruments)](https://www.ti.com/lit/ds/symlink/cd4013b.pdf)
+- [2N7000 (onsemi)](https://www.onsemi.com/download/data-sheet/pdf/2n7000-d.pdf)
+- [BM8563](https://www.framboise314.fr/wp-content/uploads/2024/11/BM8563.pdf)

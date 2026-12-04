@@ -18,6 +18,12 @@
  *     TF = 1        -> B : fin du délai         -> réarmement du PIR
  *     AF = 1        -> C : heartbeat quotidien  -> niveau batterie
  *
+ * Économies d'énergie (voir docs/bilan_energetique.md) :
+ *   - Wi-Fi lancé AVANT la photo : la connexion se fait pendant la capture
+ *   - reconnexion rapide : canal + BSSID du routeur mémorisés en NVS, IP fixe optionnelle
+ *   - délai entre photos allongé quand la batterie baisse
+ *   - G37 lit la sortie INT de la RTC : réveil RTC ou PIR sans attendre l'I2C
+ *
  * Bibliothèques : PubSubClient (Nick O'Leary), WiFiManager (tzapu).
  * La caméra et la RTC sont pilotées directement (esp_camera + Wire),
  * sans la bibliothèque M5, pour contrôler les registres de la RTC.
@@ -32,6 +38,7 @@
 
 // ------------------------------------------------------------- broches
 #define PIN_HOLD      33   // maintien de l'alimentation (FET4)
+#define PIN_RTC_INT   37   // RTC_ALM : 0 = la RTC a allumé la carte (D4 isole le bouton)
 #define PIN_BAT_ADC   38   // pont diviseur VBAT / 1,51
 #define PIN_BLOCK     13   // G13 -> SET2 du CD4013
 #define PIN_REARM_IR   4   // G4  -> RESET2 du CD4013 + grille de l'IRLZ44N (LED IR)
@@ -41,12 +48,19 @@
 
 // ------------------------------------------------------------- réglages
 const uint16_t MQTT_PORT       = 1883;
-const uint8_t  COOLDOWN_MIN    = 6;      // timer 1/60 Hz : la 1re période peut être plus courte -> 5 à 6 min
+// Délai entre photos (timer 1/60 Hz : la 1re période peut être plus courte, d'où +1 min).
+// Allongé quand la batterie baisse : moins de photos, mais le nichoir tient plus longtemps.
+uint8_t cooldownMin(uint8_t pct) {
+    if (pct > 50) return 6;    // 5 à 6 min (cahier des charges : au moins 5 min)
+    if (pct > 20) return 11;   // 10 à 11 min
+    return 31;                 // 30 à 31 min
+}
 const uint8_t  HB_HOUR         = 12;     // heure du heartbeat quotidien (heure locale)
 const uint8_t  HB_MIN          = 0;
 const float    BAT_DIV         = 1.51f;  // à calibrer avec le multimètre
 const float    BAT_LOW_V       = 3.30f;  // sous ce seuil : pas de photo (CD4013 garanti >= 3 V)
 const uint32_t WIFI_TIMEOUT_MS = 8000;
+const uint32_t WIFI_FAST_MS    = 3000;   // essai rapide avec canal + BSSID mémorisés
 const size_t   CHUNK_SIZE      = 1024;
 const char*    TZ_INFO         = "CET-1CEST,M3.5.0,M10.5.0/3";  // Belgique
 
@@ -68,6 +82,9 @@ WiFiClient   net;
 PubSubClient mqtt(net);
 String       devId;
 char         mqttHost[40] = "192.168.2.106";
+char         staticIp[16] = "";          // vide = DHCP
+char         gatewayIp[16] = "";
+uint8_t      battPct = 100;
 
 // ============================================================= RTC
 static uint8_t bcd(uint8_t v)   { return ((v / 10) << 4) | (v % 10); }
@@ -111,7 +128,7 @@ void rtcArmHeartbeat() {
 // Compte à rebours en minutes (source 1/60 Hz). Limité à 255 min : pas pour le heartbeat.
 void rtcStartCooldown() {
     rtcWrite(REG_TMR_CTL, 0x03);                // TE = 0, source 1/60 Hz
-    rtcWrite(REG_TMR_VAL, COOLDOWN_MIN);
+    rtcWrite(REG_TMR_VAL, cooldownMin(battPct));
     rtcWrite(REG_TMR_CTL, 0x83);                // TE = 1
 }
 
@@ -186,12 +203,43 @@ void syncClock() {
     if (getLocalTime(&t, 3000)) rtcSetTime(t);
 }
 
-bool netConnect() {
+// Lance la connexion sans attendre (WiFi.begin est asynchrone) :
+// elle progresse pendant la photo.
+void netStart() {
+    WiFi.persistent(false);
     WiFi.mode(WIFI_STA);
-    WiFi.begin();                               // identifiants enregistrés par WiFiManager
+    IPAddress ip, gw;
+    if (ip.fromString(staticIp) && gw.fromString(gatewayIp))
+        WiFi.config(ip, gw, IPAddress(255, 255, 255, 0), gw);   // IP fixe : pas de DHCP
+    String ssid = prefs.getString("ssid", ""), pass = prefs.getString("pass", "");
+    uint8_t bssid[6];
+    int32_t chan = prefs.getInt("chan", 0);
+    if (ssid.length() && chan > 0 && prefs.getBytes("bssid", bssid, 6) == 6)
+        WiFi.begin(ssid.c_str(), pass.c_str(), chan, bssid);   // pas de scan des canaux
+    else if (ssid.length())
+        WiFi.begin(ssid.c_str(), pass.c_str());
+    else
+        WiFi.begin();                                         // identifiants du portail
+}
+
+bool waitWifi(uint32_t timeoutMs) {
     uint32_t t0 = millis();
-    while (WiFi.status() != WL_CONNECTED && millis() - t0 < WIFI_TIMEOUT_MS) delay(50);
-    if (WiFi.status() != WL_CONNECTED) { Serial.println("WiFi: échec"); return false; }
+    while (WiFi.status() != WL_CONNECTED && millis() - t0 < timeoutMs) delay(20);
+    return WiFi.status() == WL_CONNECTED;
+}
+
+bool netFinish() {
+    if (!waitWifi(WIFI_FAST_MS)) {                            // routeur changé de canal ?
+        prefs.remove("chan");
+        WiFi.disconnect();
+        String ssid = prefs.getString("ssid", ""), pass = prefs.getString("pass", "");
+        if (ssid.length()) WiFi.begin(ssid.c_str(), pass.c_str()); else WiFi.begin();
+        if (!waitWifi(WIFI_TIMEOUT_MS)) { Serial.println("WiFi: échec"); return false; }
+    }
+    if (prefs.getInt("chan", 0) != WiFi.channel()) {          // mémorise pour le prochain réveil
+        prefs.putInt("chan", WiFi.channel());
+        prefs.putBytes("bssid", WiFi.BSSID(), 6);
+    }
     if (!rtcTimeValid()) syncClock();
     mqtt.setServer(mqttHost, MQTT_PORT);
     mqtt.setSocketTimeout(5);
@@ -232,11 +280,20 @@ bool publishPhoto(uint32_t seq, const camera_fb_t* fb) {
 void configPortal() {
     WiFiManager wm;
     WiFiManagerParameter pHost("mqtt", "Adresse du broker MQTT (Raspberry Pi)", mqttHost, sizeof mqttHost);
+    WiFiManagerParameter pIp("ip", "IP fixe du nichoir (vide = DHCP)", staticIp, sizeof staticIp);
+    WiFiManagerParameter pGw("gw", "Passerelle (box)", gatewayIp, sizeof gatewayIp);
     wm.addParameter(&pHost);
+    wm.addParameter(&pIp);
+    wm.addParameter(&pGw);
     wm.setConfigPortalTimeout(180);             // 3 min, puis on continue sans réseau
     if (wm.startConfigPortal("Nichoir-Setup")) {
         strlcpy(mqttHost, pHost.getValue(), sizeof mqttHost);
         prefs.putString("mqtt", mqttHost);
+        prefs.putString("ip", pIp.getValue());
+        prefs.putString("gw", pGw.getValue());
+        prefs.putString("ssid", wm.getWiFiSSID());
+        prefs.putString("pass", wm.getWiFiPass());
+        prefs.remove("chan");
         prefs.putBool("cfg", true);
     }
 }
@@ -246,14 +303,16 @@ void configPortal() {
 void wakePir() {
     pulse(PIN_BLOCK);                           // PIR bloqué + faux appui relâché
     float vbat = readBattery();                 // mesure AVANT le Wi-Fi
+    battPct = batteryPercent(vbat);
     uint32_t seq = prefs.getUInt("seq", 0) + 1;
     prefs.putUInt("seq", seq);
 
+    netStart();                                 // la connexion avance pendant la photo
     camera_fb_t* fb = nullptr;
     if (vbat >= BAT_LOW_V && cameraInit()) fb = capture();
     pulse(PIN_BLOCK);                           // rebloque : G4 a réarmé la bascule 2 pendant la photo
 
-    if (netConnect()) {
+    if (netFinish()) {
         publishEvent(vbat < BAT_LOW_V ? "low_batt" : "pir", vbat, seq, fb != nullptr);
         if (fb && !publishPhoto(seq, fb)) Serial.println("Photo: échec d'envoi");
         netClose();
@@ -271,8 +330,10 @@ void wakeCooldownEnd() {
 // C : heartbeat quotidien
 void wakeHeartbeat() {
     float vbat = readBattery();
+    battPct = batteryPercent(vbat);
     if (!prefs.getBool("cool", false)) pulse(PIN_REARM_IR);   // réarmement de sécurité
-    if (netConnect()) {
+    netStart();
+    if (netFinish()) {
         syncClock();                            // recale la RTC une fois par jour
         publishEvent("heartbeat", vbat, prefs.getUInt("seq", 0), false);
         netClose();
@@ -309,11 +370,15 @@ void setup() {
     prefs.begin("nichoir", false);
     devId = "cam-" + String((uint32_t)ESP.getEfuseMac(), HEX);
     prefs.getString("mqtt", mqttHost).toCharArray(mqttHost, sizeof mqttHost);
+    prefs.getString("ip", "").toCharArray(staticIp, sizeof staticIp);
+    prefs.getString("gw", "").toCharArray(gatewayIp, sizeof gatewayIp);
+    pinMode(PIN_RTC_INT, INPUT);                // GPIO37 : entrée seule, pull-up R24 sur la carte
+    bool rtcWake = digitalRead(PIN_RTC_INT) == LOW;
 
     uint8_t cs2 = rtcRead(REG_CS2);
     bool tf = cs2 & CS2_TF;
     bool af = cs2 & CS2_AF;
-    Serial.printf("\nRéveil : TF=%d AF=%d\n", tf, af);
+    Serial.printf("\nRéveil : G37=%s TF=%d AF=%d\n", rtcWake ? "RTC" : "PIR/bouton", tf, af);
 
     if (!prefs.getBool("cfg", false)) {         // première mise en service
         pulse(PIN_BLOCK);                       // relâche le faux appui pendant le portail

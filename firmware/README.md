@@ -19,18 +19,29 @@ Chaque réveil exécute **une seule séquence** dans `setup()`, puis coupe l'ali
 - Bibliothèques : **PubSubClient** (Nick O'Leary), **WiFiManager** (tzapu)
 - Caméra (`esp_camera`) et RTC (`Wire`) pilotées directement, sans la bibliothèque M5
 
+## Économies d'énergie
+
+- Wi-Fi lancé **avant** la photo : la connexion avance pendant la capture.
+- Canal et BSSID du routeur mémorisés en NVS : pas de scan au réveil suivant.
+- IP fixe optionnelle (saisie dans le portail) : pas de DHCP.
+- Délai entre photos allongé quand la batterie baisse.
+- GPIO37 lit la sortie INT de la RTC : 0 = réveil par la RTC, 1 = PIR ou bouton.
+
+Calculs détaillés : [`docs/bilan_energetique.md`](../docs/bilan_energetique.md).
+
 ## Première mise en service
 
 1. Téléverser par USB.
 2. Au premier démarrage, la carte ouvre le point d'accès **Nichoir-Setup** :
-   choisir le Wi-Fi et saisir l'adresse IP du broker MQTT (Raspberry Pi).
+   choisir le Wi-Fi, saisir l'adresse IP du broker MQTT (Raspberry Pi) et, pour gagner du temps
+   à chaque réveil, une IP fixe libre et l'adresse de la box.
 3. Débrancher l'USB : sur USB la carte ne peut pas se couper (elle passe alors en deep sleep).
 
 ## Réglages (haut du fichier)
 
 | Constante | Rôle | Valeur |
 |---|---|---|
-| `COOLDOWN_MIN` | Délai entre deux photos, en minutes (timer RTC 1/60 Hz) | 6 (= 5 à 6 min) ; 1 pour les tests |
+| `cooldownMin()` | Délai entre deux photos selon la batterie (timer RTC 1/60 Hz) | 6 / 11 / 31 min (> 50 % / > 20 % / reste) ; mettre 1 pour les tests |
 | `HB_HOUR`, `HB_MIN` | Heure du heartbeat quotidien | 12:00 |
 | `BAT_DIV` | Rapport du pont diviseur sur G38 | 1,51, à calibrer au multimètre |
 | `BAT_LOW_V` | Seuil sous lequel aucune photo n'est prise | 3,30 V |
