@@ -72,7 +72,7 @@ flowchart LR
 - [x] Palier 1 : l'ESP32 pilote la bascule
 - [x] Palier 2 : extinction et réveil par la RTC sur LiPo
 - [x] Palier 3 : cycle complet sans Wi-Fi (USER_SWC soudé)
-- [ ] Palier 4 : firmware final et Raspberry Pi
+- [x] Palier 4 : firmware final et Raspberry Pi (photo reçue dans la galerie, sur batterie)
 - [ ] Mesures de consommation et bilan d'autonomie
 - [ ] Breakout soudée et intégration dans le nichoir
 - [ ] Rapport

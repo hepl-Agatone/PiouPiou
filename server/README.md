@@ -27,7 +27,7 @@ python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt
 
 sudo cp nichoir.env.example /etc/nichoir.env    # adapter DB_PASSWORD
-sudo mkdir -p /var/lib/nichoir/photos && sudo chown pi /var/lib/nichoir/photos
+sudo mkdir -p /var/lib/nichoir/photos && sudo chown $USER /var/lib/nichoir/photos
 ```
 
 Mosquitto 2.x n'accepte que les connexions locales par défaut. Pour que la TimerCam puisse se connecter,
@@ -39,6 +39,13 @@ allow_anonymous true
 ```
 
 puis `sudo systemctl restart mosquitto`.
+
+Si l'utilisateur `nichoir` ou la table `photos` existaient déjà (ancienne installation), `schema.sql` ne les modifie pas :
+
+```bash
+sudo mariadb -e "ALTER USER 'nichoir'@'localhost' IDENTIFIED BY 'mot-de-passe';"
+sudo mariadb nichoir -e "RENAME TABLE photos TO photos_ancien;"   # puis relancer schema.sql
+```
 
 ## Lancement
 
