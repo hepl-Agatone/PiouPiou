@@ -10,11 +10,10 @@
  * Code de clignotement de la LED bleue à chaque réveil :
  *   1 clignotement  = réveil par le PIR (séquence A : « photo » simulée, PIR bloqué, délai lancé)
  *   2 clignotements = fin du délai (séquence B : PIR réarmé)
- *   3 clignotements = heartbeat (séquence C, ~3 min après le 1er réveil, puis toutes les heures)
+ *   3 clignotements = heartbeat (séquence C, ~3 min après le dernier réveil PIR)
  *   clignotement rapide long = la carte ne se coupe pas (USB branché ?)
  */
 #include <Wire.h>
-#include <Preferences.h>
 
 #define PIN_HOLD     33
 #define PIN_LED       2
@@ -27,7 +26,6 @@ const uint8_t COOLDOWN_MIN = 2;   // test : 1 à 2 min (firmware : 6 -> 5 à 6 m
 const uint8_t HB_OFFSET_MIN = 3;  // heartbeat de test : 3 min après le premier réveil PIR
 
 RTC_DATA_ATTR uint8_t aliveCount = 0;   // gardé seulement à travers ESP.restart()
-Preferences prefs;
 
 uint8_t rtcRead(uint8_t reg) {
     Wire.beginTransmission(RTC_ADDR); Wire.write(reg); Wire.endTransmission(false);
@@ -57,19 +55,16 @@ void startCooldown() {
 }
 void stopCooldown() { rtcWrite(0x0E, 0x03); }
 
-void armHeartbeatIfNeeded() {
-    prefs.begin("palier3", false);
-    bool done = prefs.getBool("hb", false);
-    if (!done) {                       // une seule fois après le téléversement
-        prefs.putBool("hb", true);
-        uint8_t m = (unbcd(rtcRead(0x03) & 0x7F) + HB_OFFSET_MIN) % 60;
-        rtcWrite(0x09, bcd(m));       // minute active
-        rtcWrite(0x0A, 0x80);         // heure ignorée -> toutes les heures à cette minute
-        rtcWrite(0x0B, 0x80);
-        rtcWrite(0x0C, 0x80);
-        Serial.printf("Heartbeat programmé à la minute %u\n", m);
-    }
-    prefs.end();
+// Test : l'alarme est reprogrammée à chaque réveil PIR (minute actuelle + 3).
+// Plus de drapeau en NVS : il restait à 1 d'un ancien téléversement et l'alarme n'était jamais reprogrammée.
+void armHeartbeat() {
+    uint8_t now = unbcd(rtcRead(0x03) & 0x7F);
+    uint8_t m = (now + HB_OFFSET_MIN) % 60;
+    rtcWrite(0x09, bcd(m));       // minute active (AE = 0)
+    rtcWrite(0x0A, 0x80);         // heure, jour, jour de semaine ignorés
+    rtcWrite(0x0B, 0x80);
+    rtcWrite(0x0C, 0x80);
+    Serial.printf("RTC minute %u -> heartbeat à la minute %u\n", now, m);
 }
 
 void shutdown() {
@@ -118,7 +113,7 @@ void setup() {
         digitalWrite(PIN_REARM, LOW);
         pulse(PIN_BLOCK);                      // rebloque après la « photo »
         startCooldown();
-        armHeartbeatIfNeeded();
+        armHeartbeat();
         Serial.printf("Délai lancé : %u min\n", COOLDOWN_MIN);
     }
     shutdown();

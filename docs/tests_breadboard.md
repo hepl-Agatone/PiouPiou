@@ -27,7 +27,7 @@ Codes : [`firmware/tests/`](../firmware/tests/).
 |---|---|---|
 | 1 | L'ESP32 pilote la bascule (G13 = bloquer, G4 = réarmer) | ✅ |
 | 2 | Extinction (G33 = 0) et réveil par le timer du BM8563, sur LiPo | ✅ réveil après 32 s |
-| 3 | Cycle complet sans Wi-Fi : réveil PIR → blocage → réarmement RTC → heartbeat | ⏳ |
+| 3 | Cycle complet sans Wi-Fi : réveil PIR → blocage → réarmement RTC → heartbeat | ✅ cycle complet sur 2 LiPo |
 | 4 | Firmware final : photo, Wi-Fi, MQTT vers le Pi | ⏳ |
 
 ## Problèmes rencontrés et solutions
@@ -42,6 +42,8 @@ Codes : [`firmware/tests/`](../firmware/tests/).
 | Aucune détection | PIR défectueux (OUT bloqué à 0 V) | PIR remplacé |
 | Mesures incohérentes | Mauvais trou mesuré (13d au lieu de 13g) | Mesure au plus près de la broche |
 | Grille ≈ 2,1 V seulement | Pont 1,2 kΩ / 2,2 kΩ divise la sortie du PIR | Pull-down de 1 MΩ dans la version finale |
+| Palier 3 : 3 clignotements à chaque passage, PIR jamais bloqué | Le code du palier 2 était encore dans la carte | Téléversement de `palier3_cycle` |
+| Palier 3 : pas de heartbeat | Alarme programmée une seule fois (drapeau en NVS conservé d'un ancien téléversement) | Alarme reprogrammée à chaque réveil PIR |
 | Palier 2 ne démarre pas sur LiPo | La TimerCam ne s'allume que via le bouton PWR | Premier démarrage par le bouton, ensuite la RTC prend le relais |
 
 Historique des tests de la méthode V2 (deux bascules) : voir l'historique Git de ce fichier.
