@@ -241,6 +241,7 @@ bool netFinish() {
         prefs.putBytes("bssid", WiFi.BSSID(), 6);
     }
     if (!rtcTimeValid()) syncClock();
+    Serial.printf("WiFi %s (IP %s) -> broker %s\n", WiFi.SSID().c_str(), WiFi.localIP().toString().c_str(), mqttHost);
     mqtt.setServer(mqttHost, MQTT_PORT);
     mqtt.setSocketTimeout(5);
     for (int i = 0; i < 2 && !mqtt.connected(); i++) mqtt.connect(devId.c_str());

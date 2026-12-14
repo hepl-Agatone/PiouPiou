@@ -73,6 +73,9 @@ flowchart LR
 - [x] Palier 2 : extinction et réveil par la RTC sur LiPo
 - [x] Palier 3 : cycle complet sans Wi-Fi (USER_SWC soudé)
 - [x] Palier 4 : firmware final et Raspberry Pi (photo reçue dans la galerie, sur batterie)
+- [x] Une seule LiPo pour tout, résistances finales
+- [x] Commande de l'éclairage par MOSFET sur G4 (LED de test)
+- [ ] Choix de la LED (IR si la caméra voit l'infrarouge, sinon blanche)
 - [ ] Mesures de consommation et bilan d'autonomie
 - [ ] Breakout soudée et intégration dans le nichoir
 - [ ] Rapport

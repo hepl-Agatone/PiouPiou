@@ -34,10 +34,32 @@ CD4013 bascule 2 : Q̄2 ──────────────────�
 | Q1 | IRLZ44N (TO-220, G-D-S, languette = drain) | Commandé par le PIR, drain sur USER_SWC ; logic-level |
 | Q3 | 2N7000 (TO-92, S-G-D) | En série sous Q1, commandé par Q̄2 |
 | R1 | 1,2 kΩ | Sortie du PIR → grille de Q1 |
-| R2 | 2,2 kΩ (breadboard) / **1 MΩ** (final) | Pull-down de la grille de Q1 |
-| R3, R4 | 2,2 kΩ (breadboard) / **100 kΩ** (final) | Pull-down de G13 et G4 quand l'ESP32 est coupé |
+| R2 | **1 MΩ** (validé) | Pull-down de la grille de Q1 ; la grille monte à ≈ 3 V au lieu de 2,1 V avec 2,2 kΩ |
+| R3, R4 | **100 à 120 kΩ** (validé avec 120 kΩ) | Pull-down de G13 et G4 quand l'ESP32 est coupé |
+| Q4 | IRLZ44N | Commande de la LED d'éclairage, grille sur G4 |
+| R5 | 47 Ω (LED IR) / 150 Ω (LED rouge de test) | Limite le courant de la LED (≈ 50 mA en IR) |
+| D1 | LED IR 850 nm (à confirmer) | Éclairage pendant la photo |
 
 Câblage trou par trou sur la breadboard : [`cablage_v4.md`](cablage_v4.md).
+
+## Éclairage de la photo
+
+La LED ne doit **pas** être branchée directement sur G4 : 50 à 100 mA, contre ≈ 20 mA admissibles par une sortie
+de l'ESP32, et G4 passe par les 22 Ω du Grove ; la tension s'effondrerait et RESET2 pourrait ne plus être reconnu.
+G4 commande donc seulement la grille d'un IRLZ44N (aucun courant), qui alimente la LED depuis la batterie :
+
+```
+VBAT ── R5 ── LED (anode → cathode) ── drain Q4      source Q4 ── GND      grille Q4 ── G4 (pull-down 120 kΩ)
+```
+
+Le firmware met G4 à 1 pendant la capture (≈ 0,3 s) : la LED flashe au moment de la photo et la bascule est
+réarmée, puis rebloquée par G13 juste après. L'impulsion de 10 µs de fin de délai allume la LED trop brièvement
+pour consommer.
+
+Variante écartée (alimenter le PIR par un MOSFET sur sa masse, LED commandée par la sortie du PIR) :
+masse coupée → toute la carte PIR flotte à VBAT, OUT compris, ce qui réveille la cam ; stabilisation et fausse
+détection à chaque remise sous tension ; LED allumée à chaque mouvement, même pendant le délai, et pas
+synchronisée avec la capture (la cam démarre en ≈ 1 s).
 
 ## Historique des versions
 
