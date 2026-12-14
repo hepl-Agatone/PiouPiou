@@ -81,7 +81,7 @@ Preferences  prefs;
 WiFiClient   net;
 PubSubClient mqtt(net);
 String       devId;
-char         mqttHost[40] = "192.168.2.106";
+char         mqttHost[40] = "192.168.2.25";   // IP du Raspberry Pi (modifiable dans le portail)
 char         staticIp[16] = "";          // vide = DHCP
 char         gatewayIp[16] = "";
 uint8_t      battPct = 100;
@@ -241,6 +241,7 @@ bool netFinish() {
         prefs.putBytes("bssid", WiFi.BSSID(), 6);
     }
     if (!rtcTimeValid()) syncClock();
+    Serial.printf("WiFi %s (IP %s) -> broker %s\n", WiFi.SSID().c_str(), WiFi.localIP().toString().c_str(), mqttHost);
     mqtt.setServer(mqttHost, MQTT_PORT);
     mqtt.setSocketTimeout(5);
     for (int i = 0; i < 2 && !mqtt.connected(); i++) mqtt.connect(devId.c_str());
@@ -274,6 +275,13 @@ bool publishPhoto(uint32_t seq, const camera_fb_t* fb) {
         sent += w;
     }
     return mqtt.endPublish();
+}
+
+// Laisse partir les derniers paquets TCP avant de couper le Wi-Fi
+// (sinon la fin de la photo est perdue : l'événement, court, passe ; la photo, non).
+void netDrain() {
+    uint32_t t0 = millis();
+    while (millis() - t0 < 300) { mqtt.loop(); delay(10); }
 }
 
 // Première mise en service : point d'accès "Nichoir-Setup" + page web de configuration
@@ -314,7 +322,11 @@ void wakePir() {
 
     if (netFinish()) {
         publishEvent(vbat < BAT_LOW_V ? "low_batt" : "pir", vbat, seq, fb != nullptr);
-        if (fb && !publishPhoto(seq, fb)) Serial.println("Photo: échec d'envoi");
+        if (fb) {
+            bool ok = publishPhoto(seq, fb);
+            Serial.printf("Photo %u octets : %s\n", (unsigned)fb->len, ok ? "envoyée" : "échec d'envoi");
+        } else Serial.println("Pas de photo (caméra ou batterie)");
+        netDrain();
         netClose();
     }
     if (fb) esp_camera_fb_return(fb);
@@ -336,6 +348,7 @@ void wakeHeartbeat() {
     if (netFinish()) {
         syncClock();                            // recale la RTC une fois par jour
         publishEvent("heartbeat", vbat, prefs.getUInt("seq", 0), false);
+        netDrain();
         netClose();
     }
 }

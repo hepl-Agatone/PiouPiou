@@ -28,7 +28,17 @@ Codes : [`firmware/tests/`](../firmware/tests/).
 | 1 | L'ESP32 pilote la bascule (G13 = bloquer, G4 = réarmer) | ✅ |
 | 2 | Extinction (G33 = 0) et réveil par le timer du BM8563, sur LiPo | ✅ réveil après 32 s |
 | 3 | Cycle complet sans Wi-Fi : réveil PIR → blocage → réarmement RTC → heartbeat | ✅ cycle complet sur 2 LiPo |
-| 4 | Firmware final : photo, Wi-Fi, MQTT vers le Pi | ⏳ |
+| 4 | Firmware final : photo, Wi-Fi, MQTT vers le Pi | ✅ photo ≈ 17 ko reçue et affichée dans la galerie |
+
+## Matériel final
+
+| Test | Résultat | Statut |
+|---|---|---|
+| Une seule LiPo pour la TimerCam, le PIR et le CD4013 | Une photo toutes les 5 min avec du mouvement, aucun redémarrage | ✅ 11/12/2026 |
+| Résistances finales (1 MΩ grille Q1, 120 kΩ sur G4 et G13) | Même comportement, blocage tenu pendant le délai | ✅ 11/12/2026 |
+| Éclairage par Q4 (IRLZ44N) sur G4, LED rouge de test | Flash ≈ 0,3 s pendant la photo, après l'allumage de la carte | ✅ 14/12/2026 |
+| Consommation en veille (shunt 1 kΩ, 1 mV = 1 µA) | Attendu ≈ 20–25 µA | ⏳ |
+| La caméra voit-elle l'infrarouge (télécommande dans le noir) | | ⏳ |
 
 ## Problèmes rencontrés et solutions
 
@@ -44,6 +54,13 @@ Codes : [`firmware/tests/`](../firmware/tests/).
 | Grille ≈ 2,1 V seulement | Pont 1,2 kΩ / 2,2 kΩ divise la sortie du PIR | Pull-down de 1 MΩ dans la version finale |
 | Palier 3 : 3 clignotements à chaque passage, PIR jamais bloqué | Le code du palier 2 était encore dans la carte | Téléversement de `palier3_cycle` |
 | Palier 3 : pas de heartbeat | Alarme programmée une seule fois (drapeau en NVS conservé d'un ancien téléversement) | Alarme reprogrammée à chaque réveil PIR |
+| Palier 4 : rien n'arrive sur le Pi | Adresse MQTT par défaut d'un autre broker (192.168.2.106) | IP du Pi par défaut, portail rouvert après effacement de la flash |
+| Palier 4 : événement reçu, photo jamais | Wi-Fi coupé juste après l'envoi : la fin du JPEG restait dans le tampon TCP | Attente de 300 ms (`netDrain`) avant la coupure |
+| Palier 4 : `Unknown column 'event_id'` | Ancienne table `photos` gardée par `CREATE TABLE IF NOT EXISTS` | Ancienne table renommée, schéma rechargé |
+| Palier 4 : `Access denied for user 'nichoir'` | Utilisateur MariaDB existant avec un autre mot de passe | `ALTER USER` |
+| Plus aucune photo, rail + débranché un moment | CD4013 sans alimentation : réarmement perdu, état aléatoire au retour | Fil rebranché, appui PWR, réarmement RTC 5 min plus tard |
+| Sur batterie, un appui bref sur PWR ne fait rien | La carte doit rester alimentée le temps que l'ESP32 démarre et tienne G33 | Appui d'≈ 2 s (le PIR, lui, reste actif plusieurs secondes) |
+| Photos envoyées mais jamais reçues | Faute de frappe dans le portail : broker 192.168.2.44 au lieu du Pi | Trace `WiFi … -> broker …` au démarrage, portail refait |
 | Palier 2 ne démarre pas sur LiPo | La TimerCam ne s'allume que via le bouton PWR | Premier démarrage par le bouton, ensuite la RTC prend le relais |
 
 Historique des tests de la méthode V2 (deux bascules) : voir l'historique Git de ce fichier.
