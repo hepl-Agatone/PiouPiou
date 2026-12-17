@@ -76,7 +76,7 @@ flowchart LR
 - [x] Une seule LiPo pour tout, résistances finales
 - [x] Commande de l'éclairage par MOSFET sur G4 (LED de test)
 - [ ] Choix de la LED (IR si la caméra voit l'infrarouge, sinon blanche)
-- [ ] Mesures de consommation et bilan d'autonomie
+- [x] Mesures de consommation (PPK2) et bilan d'autonomie : ≈ 34 visites/jour sur 6 mois ([bilan](docs/bilan_energetique.md))
 - [ ] Breakout soudée et intégration dans le nichoir
 - [ ] Rapport
 

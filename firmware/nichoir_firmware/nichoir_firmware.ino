@@ -33,6 +33,7 @@
 #include <Preferences.h>
 #include <PubSubClient.h>
 #include <WiFiManager.h>
+#include <ESPmDNS.h>
 #include "esp_camera.h"
 #include "time.h"
 
@@ -48,6 +49,8 @@
 
 // ------------------------------------------------------------- réglages
 const uint16_t MQTT_PORT       = 1883;
+const char*    PI_HOSTNAME     = "PiouPiou";   // nom du Pi (mDNS) : retrouve le broker si son IP a changé
+char           brokerIp[16]    = "";
 // Délai entre photos (timer 1/60 Hz : la 1re période peut être plus courte, d'où +1 min).
 // Allongé quand la batterie baisse : moins de photos, mais le nichoir tient plus longtemps.
 uint8_t cooldownMin(uint8_t pct) {
@@ -61,7 +64,7 @@ const float    BAT_DIV         = 1.51f;  // à calibrer avec le multimètre
 const float    BAT_LOW_V       = 3.30f;  // sous ce seuil : pas de photo (CD4013 garanti >= 3 V)
 const uint32_t WIFI_TIMEOUT_MS = 8000;
 const uint32_t WIFI_FAST_MS    = 3000;   // essai rapide avec canal + BSSID mémorisés
-const size_t   CHUNK_SIZE      = 1024;
+const size_t   CHUNK_SIZE      = 8192;   // gros blocs : moins d'allers-retours TCP
 const char*    TZ_INFO         = "CET-1CEST,M3.5.0,M10.5.0/3";  // Belgique
 
 // ------------------------------------------------------------- BM8563 (registres PCF8563)
@@ -74,6 +77,11 @@ const char*    TZ_INFO         = "CET-1CEST,M3.5.0,M10.5.0/3";  // Belgique
 #define CS2_AIE 0x02
 #define CS2_TF  0x04
 #define CS2_AF  0x08
+
+// ---- PROFILAGE : temps de chaque étape (ms depuis le démarrage de setup) ----
+uint32_t tSetup, tCam, tCap, tWifi, tNtp, tMqtt, tEvt, tPhoto;
+bool ntpDone = false;
+#define MARK(v) (v = millis())
 
 RTC_DATA_ATTR uint8_t aliveCount = 0;   // perdu à chaque vraie coupure d'alimentation
 
@@ -197,10 +205,11 @@ camera_fb_t* capture() {
 }
 
 // ============================================================= réseau
-void syncClock() {
+bool syncClock() {
     configTzTime(TZ_INFO, "pool.ntp.org");
     tm t;
-    if (getLocalTime(&t, 3000)) rtcSetTime(t);
+    if (getLocalTime(&t, 3000)) { rtcSetTime(t); return true; }
+    return false;
 }
 
 // Lance la connexion sans attendre (WiFi.begin est asynchrone) :
@@ -240,11 +249,35 @@ bool netFinish() {
         prefs.putInt("chan", WiFi.channel());
         prefs.putBytes("bssid", WiFi.BSSID(), 6);
     }
-    if (!rtcTimeValid()) syncClock();
-    Serial.printf("WiFi %s (IP %s) -> broker %s\n", WiFi.SSID().c_str(), WiFi.localIP().toString().c_str(), mqttHost);
-    mqtt.setServer(mqttHost, MQTT_PORT);
-    mqtt.setSocketTimeout(5);
-    for (int i = 0; i < 2 && !mqtt.connected(); i++) mqtt.connect(devId.c_str());
+    MARK(tWifi);
+    // Heure perdue (batterie débranchée) : une seule tentative NTP. En cas d'échec (réseau sans
+    // accès Internet), on écrit une heure provisoire pour effacer le drapeau VL : sinon chaque
+    // réveil retenterait le NTP (3 s de Wi-Fi). Le heartbeat quotidien retentera le recalage.
+    if (!rtcTimeValid()) {
+        ntpDone = true;
+        if (!syncClock()) { tm t0 = {}; t0.tm_year = 126; t0.tm_mday = 1; rtcSetTime(t0); Serial.println("NTP : échec, heure provisoire"); }
+    }
+    MARK(tNtp);
+    // Broker : dernière IP connue (NVS), sinon celle du portail. En cas d'échec, une seule
+    // requête mDNS « PiouPiou.local » (≈ 0,5–1 s) retrouve le Pi et mémorise sa nouvelle IP :
+    // aucun coût tant que l'IP ne change pas.
+    prefs.getString("mqip", mqttHost).toCharArray(brokerIp, sizeof brokerIp);
+    Serial.printf("WiFi %s (IP %s) -> broker %s\n", WiFi.SSID().c_str(), WiFi.localIP().toString().c_str(), brokerIp);
+    mqtt.setServer(brokerIp, MQTT_PORT);
+    mqtt.setSocketTimeout(2);
+    mqtt.connect(devId.c_str());
+    if (!mqtt.connected() && MDNS.begin(devId.c_str())) {
+        IPAddress ip = MDNS.queryHost(PI_HOSTNAME, 1500);
+        if (ip != IPAddress(0, 0, 0, 0)) {
+            ip.toString().toCharArray(brokerIp, sizeof brokerIp);
+            prefs.putString("mqip", brokerIp);
+            Serial.printf("mDNS : %s.local = %s\n", PI_HOSTNAME, brokerIp);
+            mqtt.setServer(brokerIp, MQTT_PORT);
+            mqtt.connect(devId.c_str());
+        } else Serial.println("mDNS : Pi introuvable");
+    }
+    if (mqtt.connected()) net.setNoDelay(true);  // socket ouvert : désactive Nagle, chaque bloc part tout de suite
+    MARK(tMqtt);
     if (!mqtt.connected()) Serial.printf("MQTT: échec rc=%d\n", mqtt.state());
     return mqtt.connected();
 }
@@ -297,6 +330,7 @@ void configPortal() {
     if (wm.startConfigPortal("Nichoir-Setup")) {
         strlcpy(mqttHost, pHost.getValue(), sizeof mqttHost);
         prefs.putString("mqtt", mqttHost);
+        prefs.remove("mqip");                     // nouvelle adresse saisie : oublie l'ancienne IP retrouvée
         prefs.putString("ip", pIp.getValue());
         prefs.putString("gw", pGw.getValue());
         prefs.putString("ssid", wm.getWiFiSSID());
@@ -317,13 +351,26 @@ void wakePir() {
 
     netStart();                                 // la connexion avance pendant la photo
     camera_fb_t* fb = nullptr;
-    if (vbat >= BAT_LOW_V && cameraInit()) fb = capture();
+    bool camOk = (vbat >= BAT_LOW_V) && cameraInit();
+    MARK(tCam);
+    if (camOk) fb = capture();
+    MARK(tCap);
     pulse(PIN_BLOCK);                           // rebloque : G4 a réarmé la bascule 2 pendant la photo
 
     if (netFinish()) {
         publishEvent(vbat < BAT_LOW_V ? "low_batt" : "pir", vbat, seq, fb != nullptr);
+        MARK(tEvt);
         if (fb) {
             bool ok = publishPhoto(seq, fb);
+            MARK(tPhoto);
+            char js[220], tp[64];
+            snprintf(js, sizeof js,
+                "{\"seq\":%lu,\"setup\":%lu,\"cam_init\":%lu,\"capture\":%lu,\"wifi\":%lu,\"ntp\":%lu,\"ntp_fait\":%s,\"mqtt\":%lu,\"event\":%lu,\"photo\":%lu,\"octets\":%u}",
+                (unsigned long)seq, (unsigned long)tSetup, (unsigned long)tCam, (unsigned long)tCap, (unsigned long)tWifi,
+                (unsigned long)tNtp, ntpDone ? "true" : "false", (unsigned long)tMqtt, (unsigned long)tEvt, (unsigned long)tPhoto, (unsigned)fb->len);
+            snprintf(tp, sizeof tp, "nichoir/%s/timing", devId.c_str());
+            mqtt.publish(tp, js);
+            Serial.println(js);
             Serial.printf("Photo %u octets : %s\n", (unsigned)fb->len, ok ? "envoyée" : "échec d'envoi");
         } else Serial.println("Pas de photo (caméra ou batterie)");
         netDrain();
@@ -376,6 +423,7 @@ void shutdown(bool startCooldown) {
 void setup() {
     pinMode(PIN_HOLD, OUTPUT);
     digitalWrite(PIN_HOLD, HIGH);               // 1re action : maintenir l'alimentation
+    MARK(tSetup);
     pinMode(PIN_BLOCK, OUTPUT);     digitalWrite(PIN_BLOCK, LOW);
     pinMode(PIN_REARM_IR, OUTPUT);  digitalWrite(PIN_REARM_IR, LOW);
     Serial.begin(115200);

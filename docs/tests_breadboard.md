@@ -37,7 +37,7 @@ Codes : [`firmware/tests/`](../firmware/tests/).
 | Une seule LiPo pour la TimerCam, le PIR et le CD4013 | Une photo toutes les 5 min avec du mouvement, aucun redémarrage | ✅ 11/12/2026 |
 | Résistances finales (1 MΩ grille Q1, 120 kΩ sur G4 et G13) | Même comportement, blocage tenu pendant le délai | ✅ 11/12/2026 |
 | Éclairage par Q4 (IRLZ44N) sur G4, LED rouge de test | Flash ≈ 0,3 s pendant la photo, après l'allumage de la carte | ✅ 14/12/2026 |
-| Consommation en veille (shunt 1 kΩ, 1 mV = 1 µA) | Attendu ≈ 20–25 µA | ⏳ |
+| Consommation (Nordic PPK2, source 3,9 V) | Veille 18,7 µA ; cycle photo 0,53 C (3,5 s) ; fin de délai 78 mC ([bilan](bilan_energetique.md)) | ✅ 17/12/2026 |
 | La caméra voit-elle l'infrarouge (télécommande dans le noir) | | ⏳ |
 
 ## Problèmes rencontrés et solutions
@@ -61,6 +61,9 @@ Codes : [`firmware/tests/`](../firmware/tests/).
 | Plus aucune photo, rail + débranché un moment | CD4013 sans alimentation : réarmement perdu, état aléatoire au retour | Fil rebranché, appui PWR, réarmement RTC 5 min plus tard |
 | Sur batterie, un appui bref sur PWR ne fait rien | La carte doit rester alimentée le temps que l'ESP32 démarre et tienne G33 | Appui d'≈ 2 s (le PIR, lui, reste actif plusieurs secondes) |
 | Photos envoyées mais jamais reçues | Faute de frappe dans le portail : broker 192.168.2.44 au lieu du Pi | Trace `WiFi … -> broker …` au démarrage, portail refait |
+| PPK2 : 1,5 A en continu à la mise sous tension | Connecteur de la TimerCam branché à l'envers | Sortie coupée aussitôt ; la cam a survécu |
+| Cycles photo de 7 à 9 s sous PPK2 | RTC sans heure après coupure → tentative NTP de 3 s à chaque réveil | Une seule tentative, heure provisoire en cas d'échec |
+| Pi injoignable après avoir fixé son IP | Adresse 192.168.2.25 déjà prise par un autre appareil du labo | Retour au DHCP ; la cam retrouve le Pi par mDNS (`PiouPiou.local`) |
 | Palier 2 ne démarre pas sur LiPo | La TimerCam ne s'allume que via le bouton PWR | Premier démarrage par le bouton, ensuite la RTC prend le relais |
 
 Historique des tests de la méthode V2 (deux bascules) : voir l'historique Git de ce fichier.
