@@ -3,8 +3,9 @@
 Objectif du cahier des charges : **au moins 6 mois** sur une LiPo 3,7 V 2000 mAh.
 
 > Les courants et durées marqués *(h)* sont des hypothèses de conception.
-> Ils sont à remplacer par les mesures (multimètre en µA pour la veille,
-> shunt R9 de 1 Ω + oscilloscope pour les réveils, 1 mV = 1 mA).
+> Ils sont à remplacer par les mesures. La carte soudée V4 n'a pas de shunt : on mesure au connecteur
+> batterie X1, multimètre en µA en série pour la veille, et pour les réveils une résistance de 1 Ω
+> insérée temporairement en série + oscilloscope (1 mV = 1 mA).
 
 ## 1. Capacité réellement disponible
 
@@ -21,10 +22,10 @@ Sur 182 jours : **≈ 6,4 mAh par jour** au maximum.
 
 | État | Ce qui consomme | Courant | Durée | Charge |
 |---|---|---|---|---|
-| Veille (carte coupée) | PIR ≈ 20 µA + BM8563 ≈ 0,5 µA + CD4013 ≈ 1 µA + fuites *(h)* | ≈ 23 µA | 24 h/jour | **0,55 mAh/jour** |
+| Veille (carte coupée) | PIR ≈ 20 µA + BM8563 ≈ 0,5 µA + CD4013 ≈ 1 µA + fuites *(h)* ; pull-down R2 (1 MΩ), R3/R4 (120 kΩ) : 0 au repos (PIR et GPIO à 0) | ≈ 23 µA | 24 h/jour | **0,55 mAh/jour** |
 | Photo, firmware V1 | Démarrage, caméra puis Wi-Fi DHCP, envoi | ≈ 150 mA *(h)* | ≈ 4,5 s *(h)* | 0,19 mAh |
-| Photo, firmware V2 | Wi-Fi rapide **pendant** la photo | ≈ 150 mA *(h)* | ≈ 2,0 s *(h)* | **0,083 mAh** |
-| Réarmement du PIR | Démarrage + impulsion G4, sans Wi-Fi | ≈ 50 mA *(h)* | ≈ 0,3 s *(h)* | 0,004 mAh |
+| Photo, firmware V2 | Wi-Fi rapide **pendant** la photo ; LED d'éclairage ≈ 50 mA pendant ≈ 0,3 s (+ 0,004 mAh) | ≈ 150 mA *(h)* | ≈ 2,0 s *(h)* | **0,083 mAh** |
+| Réarmement du PIR | Démarrage + impulsion G13 (carte soudée), sans Wi-Fi | ≈ 50 mA *(h)* | ≈ 0,3 s *(h)* | 0,004 mAh |
 | Heartbeat quotidien | Wi-Fi rapide + 1 message | ≈ 120 mA *(h)* | ≈ 1,5 s *(h)* | 0,05 mAh/jour |
 
 La veille ne pèse que **≈ 100 mAh sur 6 mois** (≈ 8 % de la capacité utile) :
@@ -58,18 +59,21 @@ et le délai est **allongé automatiquement quand la batterie baisse** :
 | Wi-Fi lancé avant la photo | ≈ 1 s par réveil | Firmware |
 | Canal + BSSID mémorisés, IP fixe (pas de scan, pas de DHCP) | ≈ 1 à 2 s par réveil | Firmware |
 | Délai adaptatif selon la batterie | Plafonne la consommation en période d'activité intense | Firmware |
-| Filtres RC sur le PIR (R7/C3, R8/C5) | Moins de faux réveils pendant le Wi-Fi | Hardware |
-| Pas de LED témoin dans la version finale | ≈ 2 mA quand Q1 = 1 | Hardware |
+| LED d'éclairage commandée par MOSFET (Q4) seulement pendant la capture | ≈ 50 mA limités à ≈ 0,3 s par photo | Hardware + firmware |
+| Arrêt des photos sous 3,3 V | Protège la LiPo et garde le CD4013 au-dessus de 3 V | Firmware |
+
+Non montés sur la carte V4 : filtres RC du PIR et shunt de mesure. Si des réveils fantômes apparaissent pendant le Wi-Fi,
+ajouter 100 nF sur le CD4013 (broches 14–7), puis 10 µF + 100 nF sur le PIR : condensateurs céramiques, fuite négligeable.
 
 ## 5. Mesures à faire
 
 | Mesure | Méthode | Valeur |
 |---|---|---|
-| Courant de veille | Multimètre en µA à la place de JP1 | |
-| Charge d'un réveil photo | Oscilloscope sur R9, aire sous la courbe | |
+| Courant de veille | Multimètre en µA en série au connecteur X1 | |
+| Charge d'un réveil photo | Oscilloscope sur 1 Ω en série (X1), aire sous la courbe | |
 | Durée d'un réveil photo | Oscilloscope | |
-| Charge d'un réarmement | Oscilloscope sur R9 | |
-| Charge d'un heartbeat | Oscilloscope sur R9 | |
+| Charge d'un réarmement | Oscilloscope sur 1 Ω en série (X1) | |
+| Charge d'un heartbeat | Oscilloscope sur 1 Ω en série (X1) | |
 | Nombre de réveils sur 24 h | Base de données (table `events`) | |
 
 **Conclusion à rédiger après les mesures** : autonomie calculée avec les valeurs réelles,
