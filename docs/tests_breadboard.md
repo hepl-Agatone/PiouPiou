@@ -37,8 +37,8 @@ Codes : [`firmware/tests/`](../firmware/tests/).
 | Une seule LiPo pour la TimerCam, le PIR et le CD4013 | Une photo toutes les 5 min avec du mouvement, aucun redémarrage | ✅ 11/12/2026 |
 | Résistances finales (1 MΩ grille Q1, 120 kΩ sur G4 et G13) | Même comportement, blocage tenu pendant le délai | ✅ 11/12/2026 |
 | Éclairage par Q4 (IRLZ44N) sur G4, LED rouge de test | Flash ≈ 0,3 s pendant la photo, après l'allumage de la carte | ✅ 14/12/2026 |
-| Consommation en veille (shunt 1 kΩ, 1 mV = 1 µA) | Attendu ≈ 20–25 µA | ⏳ |
-| La caméra voit-elle l'infrarouge (télécommande dans le noir) | | ⏳ |
+| Consommation en veille (PPK2, 16–17/12) | 18,6 puis 18,7 µA (attendu ≈ 20–25 µA) ; cycle photo 0,53 C (0,147 mAh, ≈ 3,5 s) ; réarmement 78 mC | ✅ |
+| La caméra voit-elle l'infrarouge (télécommande dans le noir) | Oui (17/12) | ✅ |
 
 ## Problèmes rencontrés et solutions
 
