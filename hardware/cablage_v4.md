@@ -1,5 +1,7 @@
 # Câblage breadboard V4, trou par trou
 
+> Breadboard uniquement. Sur la carte soudée, G4 et G13 sont inversés : voir [`soudure_v4.md`](soudure_v4.md).
+
 Breadboard de 30 colonnes, rangées a-e et f-j séparées par la rainure.
 Rail du haut = côté rangée a, rail du bas = côté rangée j.
 

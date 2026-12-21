@@ -4,8 +4,9 @@
  * Matériel (schéma de câblage V2) :
  *   - PIR -> CLK1 du CD4013 ; Q1 -> Q1 (2N7000) = faux appui sur le bouton PWR
  *   - Q2 (bascule 2) -> RESET1 : quand Q2 = 1, le PIR est bloqué
- *   - G13 -> SET2   : impulsion = PIR bloqué + faux appui relâché
- *   - G4  -> RESET2 : impulsion = PIR réarmé ; G4 commande aussi la LED IR (IRLZ44N)
+ *   - G4  -> SET2   : impulsion = PIR bloqué + faux appui relâché (fil blanc)
+ *   - G13 -> RESET2 : impulsion = PIR réarmé ; G13 commande aussi la LED IR (IRLZ44N) (fil jaune)
+ *   (câblage de la carte soudée, plan hardware/soudure_v4.md : G4 et G13 inversés par rapport à la breadboard)
  *   - G33 = maintien de l'alimentation, G38 = mesure batterie (VBAT / 1,51)
  *   - RTC BM8563 (I2C G12/G14) : compte à rebours = fin du délai de 5 min,
  *                                alarme quotidienne = heartbeat
@@ -40,8 +41,8 @@
 #define PIN_HOLD      33   // maintien de l'alimentation (FET4)
 #define PIN_RTC_INT   37   // RTC_ALM : 0 = la RTC a allumé la carte (D4 isole le bouton)
 #define PIN_BAT_ADC   38   // pont diviseur VBAT / 1,51
-#define PIN_BLOCK     13   // G13 -> SET2 du CD4013
-#define PIN_REARM_IR   4   // G4  -> RESET2 du CD4013 + grille de l'IRLZ44N (LED IR)
+#define PIN_BLOCK      4   // G4  -> SET2 du CD4013 (fil blanc)
+#define PIN_REARM_IR  13   // G13 -> RESET2 du CD4013 + grille de l'IRLZ44N (LED IR) (fil jaune)
 #define RTC_SDA       12
 #define RTC_SCL       14
 #define RTC_ADDR    0x51
@@ -318,7 +319,7 @@ void wakePir() {
     netStart();                                 // la connexion avance pendant la photo
     camera_fb_t* fb = nullptr;
     if (vbat >= BAT_LOW_V && cameraInit()) fb = capture();
-    pulse(PIN_BLOCK);                           // rebloque : G4 a réarmé la bascule 2 pendant la photo
+    pulse(PIN_BLOCK);                           // rebloque : G13 a réarmé la bascule 2 pendant la photo
 
     if (netFinish()) {
         publishEvent(vbat < BAT_LOW_V ? "low_batt" : "pir", vbat, seq, fb != nullptr);

@@ -14,8 +14,8 @@ flowchart LR
         PIR[PIR SR602] --> AND[IRLZ44N + 2N7000<br/>porte ET]
         FF[CD4013<br/>armé / bloqué] -->|Q̄2| AND
         AND -->|faux appui PWR| CAM[TimerCam<br/>ESP32 + OV3660 + RTC]
-        CAM -->|G13 bloque / G4 réarme| FF
-        CAM -->|G4| IR[LED IR]
+        CAM -->|G4 bloque / G13 réarme| FF
+        CAM -->|G13| IR[LED IR]
         BAT[LiPo 2000 mAh] -.-> PIR & FF & CAM
     end
     subgraph P["Raspberry Pi"]
@@ -44,7 +44,7 @@ flowchart LR
 |---|---|
 | [`firmware/`](firmware/) | Code de la TimerCam (Arduino) et codes de test par palier |
 | [`server/`](server/) | Raspberry Pi : listener MQTT, base MariaDB, galerie Flask |
-| [`hardware/`](hardware/) | Méthode de réveil V4, nomenclature, câblage trou par trou |
+| [`hardware/`](hardware/) | Méthode de réveil V4, nomenclature, câblage breadboard, plan de soudure, boîtier 3D |
 | [`docs/`](docs/) | Tests sur breadboard, mesures, rapport |
 | [`labs/pico/`](labs/pico/) | Labos du cours sur Raspberry Pi Pico |
 
@@ -74,7 +74,7 @@ flowchart LR
 - [x] Palier 3 : cycle complet sans Wi-Fi (USER_SWC soudé)
 - [x] Palier 4 : firmware final et Raspberry Pi (photo reçue dans la galerie, sur batterie)
 - [x] Une seule LiPo pour tout, résistances finales
-- [x] Commande de l'éclairage par MOSFET sur G4 (LED de test)
+- [x] Commande de l'éclairage par MOSFET sur G13 (LED de test)
 - [ ] Choix de la LED (IR si la caméra voit l'infrarouge, sinon blanche)
 - [ ] Mesures de consommation et bilan d'autonomie
 - [ ] Breakout soudée et intégration dans le nichoir

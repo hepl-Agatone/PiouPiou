@@ -8,7 +8,7 @@ les deux transistors en série forment une **porte ET**.
 VBAT ── PIR ──OUT──[1,2 kΩ]──┬── grille Q1 IRLZ44N        drain Q1 ── USER_SWC (bouton PWR TimerCam)
                              └─[2,2 kΩ → 1 MΩ]── GND        source Q1 ── drain Q3 2N7000
 CD4013 bascule 2 : Q̄2 ──────────────────────────────────── grille Q3, source Q3 ── GND
-                   SET2 ← G13 (bloquer)   RESET2 ← G4 (réarmer)
+                   SET2 ← G4 (bloquer)   RESET2 ← G13 (réarmer)
 ```
 
 | Q̄2 | PIR | Bouton | Résultat |
@@ -20,10 +20,10 @@ CD4013 bascule 2 : Q̄2 ──────────────────�
 ## Séquence
 
 1. Un oiseau bouge : PIR = 1, Q1 et Q3 conduisent, la carte s'allume.
-2. L'ESP32 maintient l'alimentation (G33 = 1) puis envoie une impulsion **G13 → SET2** : Q̄2 = 0, le bouton est relâché.
-3. Photo (G4 = 1 pour la LED IR, ce qui réarme la bascule), puis nouvelle impulsion G13 pour rebloquer.
+2. L'ESP32 maintient l'alimentation (G33 = 1) puis envoie une impulsion **G4 → SET2** : Q̄2 = 0, le bouton est relâché.
+3. Photo (G13 = 1 pour la LED IR, ce qui réarme la bascule), puis nouvelle impulsion G4 pour rebloquer.
 4. Envoi MQTT, compte à rebours de 5 min dans le BM8563, G33 = 0.
-5. Fin du délai : le BM8563 rallume la carte (GPIO37 = 0), impulsion **G4 → RESET2** : Q̄2 = 1, PIR réarmé.
+5. Fin du délai : le BM8563 rallume la carte (GPIO37 = 0), impulsion **G13 → RESET2** : Q̄2 = 1, PIR réarmé.
 
 ## Nomenclature
 
@@ -35,25 +35,31 @@ CD4013 bascule 2 : Q̄2 ──────────────────�
 | Q3 | 2N7000 (TO-92, S-G-D) | En série sous Q1, commandé par Q̄2 |
 | R1 | 1,2 kΩ | Sortie du PIR → grille de Q1 |
 | R2 | **1 MΩ** (validé) | Pull-down de la grille de Q1 ; la grille monte à ≈ 3 V au lieu de 2,1 V avec 2,2 kΩ |
-| R3, R4 | **100 à 120 kΩ** (validé avec 120 kΩ) | Pull-down de G13 et G4 quand l'ESP32 est coupé |
-| Q4 | IRLZ44N | Commande de la LED d'éclairage, grille sur G4 |
+| R3, R4 | **100 à 120 kΩ** (validé avec 120 kΩ) | Pull-down de G4 et G13 quand l'ESP32 est coupé |
+| Q4 | IRLZ44N | Commande de la LED d'éclairage, grille sur G13 |
 | R5 | 47 Ω (LED IR) / 150 Ω (LED rouge de test) | Limite le courant de la LED (≈ 50 mA en IR) |
 | D1 | LED IR 850 nm (à confirmer) | Éclairage pendant la photo |
 
 Câblage trou par trou sur la breadboard : [`cablage_v4.md`](cablage_v4.md).
+Carte soudée (plaque A–R × 1–24) : [`soudure_v4.md`](soudure_v4.md), schéma [`schema_v4.svg`](schema_v4.svg), netlist [`nichoir_v4.NET`](nichoir_v4.NET).
+
+> **Carte soudée : G4 et G13 sont inversés par rapport à la breadboard.** Fil jaune = G13 → RESET2 (broche 10) + grille de Q4 ;
+> fil blanc = G4 → SET2 (broche 8). Choisi au lieu de dessouder ; le firmware suit (`PIN_REARM_IR = 13`, `PIN_BLOCK = 4`), testé le 18/12.
+
+Boîtier imprimé en 3D posé sur les tasseaux du nichoir : [`boitier/`](boitier/).
 
 ## Éclairage de la photo
 
-La LED ne doit **pas** être branchée directement sur G4 : 50 à 100 mA, contre ≈ 20 mA admissibles par une sortie
-de l'ESP32, et G4 passe par les 22 Ω du Grove ; la tension s'effondrerait et RESET2 pourrait ne plus être reconnu.
-G4 commande donc seulement la grille d'un IRLZ44N (aucun courant), qui alimente la LED depuis la batterie :
+La LED ne doit **pas** être branchée directement sur G13 : 50 à 100 mA, contre ≈ 20 mA admissibles par une sortie
+de l'ESP32, et G13 passe par les 22 Ω du Grove ; la tension s'effondrerait et RESET2 pourrait ne plus être reconnu.
+G13 commande donc seulement la grille d'un IRLZ44N (aucun courant), qui alimente la LED depuis la batterie :
 
 ```
-VBAT ── R5 ── LED (anode → cathode) ── drain Q4      source Q4 ── GND      grille Q4 ── G4 (pull-down 120 kΩ)
+VBAT ── R5 ── LED (anode → cathode) ── drain Q4      source Q4 ── GND      grille Q4 ── G13 (pull-down 120 kΩ)
 ```
 
-Le firmware met G4 à 1 pendant la capture (≈ 0,3 s) : la LED flashe au moment de la photo et la bascule est
-réarmée, puis rebloquée par G13 juste après. L'impulsion de 10 µs de fin de délai allume la LED trop brièvement
+Le firmware met G13 à 1 pendant la capture (≈ 0,3 s) : la LED flashe au moment de la photo et la bascule est
+réarmée, puis rebloquée par G4 juste après. L'impulsion de 10 µs de fin de délai allume la LED trop brièvement
 pour consommer.
 
 Variante écartée (alimenter le PIR par un MOSFET sur sa masse, LED commandée par la sortie du PIR) :
@@ -73,10 +79,12 @@ synchronisée avec la capture (la cam démarre en ≈ 1 s).
 ## Points d'attention
 
 - IRLZ44N debout, languette isolée : une patte de résistance contre la languette relie l'entrée au drain.
-- Ne jamais mettre G13 et G4 à 1 en même temps (SET2 = RESET2 = 1 : état interdit).
+- Ne jamais mettre G4 et G13 à 1 en même temps (SET2 = RESET2 = 1 : état interdit).
 - CD4013 alimenté à 3 V minimum : le firmware ne prend plus de photo sous 3,3 V de batterie.
 - Broche « 5V » du Grove = VSYS : jamais branchée.
 - Avec l'USB branché, la carte ne peut pas se couper.
+- Recommandé : un condensateur céramique de 100 nF entre les broches 14 (VDD) et 7 (VSS) du CD4013, au plus près.
+  En cas de réveils fantômes : 10 µF + 100 nF sur l'alimentation du PIR, 47 µF céramique sur la batterie près de la TimerCam.
 
 ## Datasheets
 
