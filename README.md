@@ -83,3 +83,4 @@ flowchart LR
 ## Équipe
 
 - Oscar Agatone
+- Mathéo Waauf
