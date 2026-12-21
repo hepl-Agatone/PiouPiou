@@ -75,9 +75,10 @@ flowchart LR
 - [x] Palier 4 : firmware final et Raspberry Pi (photo reçue dans la galerie, sur batterie)
 - [x] Une seule LiPo pour tout, résistances finales
 - [x] Commande de l'éclairage par MOSFET sur G13 (LED de test)
-- [ ] Choix de la LED (IR si la caméra voit l'infrarouge, sinon blanche)
-- [ ] Mesures de consommation et bilan d'autonomie
-- [ ] Breakout soudée et intégration dans le nichoir
+- [x] Choix de la LED (IR si la caméra voit l'infrarouge, sinon blanche)
+- [x] Mesures de consommation et bilan d'autonomie
+- [x] Breakout soudée (test OK le 18/12)
+- [ ] Boîtier imprimé et intégration dans le nichoir (STL prêt)
 - [ ] Rapport
 
 ## Équipe
