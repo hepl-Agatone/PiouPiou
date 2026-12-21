@@ -4,8 +4,6 @@ Boîtier imprimé en 3D (PETG) qui se pose sur les 2 tasseaux du nichoir (plan N
 
 - `boitier_nichoir.scad` : modèle paramétrique OpenSCAD (toutes les cotes en tête de fichier)
 - `boitier_boite.stl` : la pièce dans le repère du modèle
-- `impression/boitier_nichoir_a_imprimer.stl` : la même, déjà couchée sur sa face arrière, prête pour le slicer
-- `impression/A_LIRE_impression.md` : logiciel, réglages et étapes d'impression
 - `apercu_*.png` : rendus du boîtier
 - `vue3d/index.html` : vue 3D interactive (ouvrir dans un navigateur)
 
