@@ -8,4 +8,4 @@ Boîtier imprimé en 3D (PETG) qui se pose sur les 2 tasseaux du nichoir (plan N
 
 Contenu : carte retournée (composants, PIR et LED vers le nid) glissée par le côté gauche dans 2 rainures ;
 LiPo sur une étagère 15 mm au-dessus de la carte, fils vers le côté ouvert ; TimerCam en travers devant la carte,
-objectif au centre, vissée M2 sur une plaque à fenêtre. Avant d'imprimer : mesurer l'écart entre les tasseaux (70 mm prévu).
+objectif au centre, vissée M2 sur une plaque à fenêtre.
