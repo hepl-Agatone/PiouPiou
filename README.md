@@ -4,7 +4,7 @@ Projet SmartCities 2026-2027 (HEPL). Un nichoir qui photographie les oiseaux à 
 pour **moins de 50 €** et **6 mois d'autonomie** sur batterie.
 
 Un capteur PIR rallume une caméra ESP32 **complètement éteinte** au repos. La photo, prise avec un éclairage
-infrarouge, part en MQTT vers un Raspberry Pi qui la stocke dans MariaDB et l'affiche dans une galerie web.
+par LED rouge, part en MQTT vers un Raspberry Pi qui la stocke dans MariaDB et l'affiche dans une galerie web.
 
 ## Architecture
 
@@ -15,7 +15,7 @@ flowchart LR
         FF[CD4013<br/>armé / bloqué] -->|Q̄2| AND
         AND -->|faux appui PWR| CAM[TimerCam<br/>ESP32 + OV3660 + RTC]
         CAM -->|G4 bloque / G13 réarme| FF
-        CAM -->|G13| IR[LED IR]
+        CAM -->|G13| IR[LED rouge]
         BAT[LiPo 2000 mAh] -.-> PIR & FF & CAM
     end
     subgraph P["Raspberry Pi"]
@@ -30,10 +30,10 @@ flowchart LR
 
 ## Fonctionnement
 
-1. **Repos** : l'ESP32 est hors tension. Seuls la RTC, le PIR et le CD4013 consomment (≈ 23 µA).
+1. **Repos** : l'ESP32 est hors tension. Seuls la RTC, le PIR et le CD4013 consomment (≈ 19 µA mesurés).
 2. **Un oiseau bouge** : si la bascule est armée, le PIR et Q̄2 rendent passants les deux transistors en série,
    qui « appuient » électroniquement sur le bouton d'allumage (USER_SWC).
-3. **Photo** : l'ESP32 bloque le PIR, prend la photo avec la LED IR, l'envoie en MQTT avec le niveau de batterie.
+3. **Photo** : l'ESP32 bloque le PIR, prend la photo avec la LED rouge, l'envoie en MQTT avec le niveau de batterie.
 4. **Délai de 5 min** : la carte se coupe ; le PIR reste bloqué par la 2ᵉ bascule, même si l'oiseau reste dans le nid.
 5. **Réarmement** : la RTC rallume la carte un instant pour réactiver le PIR.
 6. **Heartbeat** : une fois par jour, la RTC rallume la carte pour envoyer le niveau de batterie.
@@ -75,7 +75,7 @@ flowchart LR
 - [x] Palier 4 : firmware final et Raspberry Pi (photo reçue dans la galerie, sur batterie)
 - [x] Une seule LiPo pour tout, résistances finales
 - [x] Commande de l'éclairage par MOSFET sur G13 (LED de test)
-- [x] Choix de la LED (IR si la caméra voit l'infrarouge, sinon blanche)
+- [x] Choix de la LED : LED rouge (150 Ω)
 - [x] Mesures de consommation et bilan d'autonomie
 - [x] Breakout soudée (test OK le 18/12)
 - [ ] Boîtier imprimé et intégration dans le nichoir (STL prêt)

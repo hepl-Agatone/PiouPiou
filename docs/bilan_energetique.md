@@ -31,7 +31,7 @@ Sur 182 jours : **≈ 6,4 mAh par jour** au maximum.
 | **Réarmement** (réveil RTC de fin de délai) | Démarrage + impulsion, sans Wi-Fi | ≈ 90 mA | ≈ 0,85 s | **78 mC = 0,022 mAh** |
 | 1er réveil après coupure batterie | Tentative NTP unique (l'heure de la RTC est perdue) | ≈ 150 mA | ≈ 6,5 s | ≈ 1,0 C, une seule fois |
 | Heartbeat quotidien | Wi-Fi + 1 message | ≈ 120 mA *(h)* | ≈ 2 s *(h)* | ≈ 0,07 mAh/jour *(h)* |
-| LED d'éclairage (carte V4, Q4) | ≈ 50 mA *(h)* | ≈ 0,3 s | | + 0,004 mAh par photo |
+| LED d'éclairage rouge (carte V4, Q4, R5 = 150 Ω) | | ≈ 13 mA | ≈ 0,3 s | + 0,001 mAh par photo |
 
 Répartition du cycle photo d'après la courbe du PPK2 :
 - ≈ 1 s à 80 mA : démarrage, initialisation de la caméra et capture ;
@@ -95,7 +95,7 @@ Cas particuliers observés :
 | Envoi TCP immédiat + blocs de 8 ko | Cycle de 6–9 s à ≈ 3 s, **− 30 % de charge mesurée** | Firmware |
 | Une seule tentative NTP | Évite 3 s par réveil après un changement de batterie | Firmware |
 | Délai adaptatif selon la batterie | Plafonne la consommation en période d'activité intense | Firmware |
-| LED d'éclairage par MOSFET (Q4) seulement pendant la capture | ≈ 50 mA limités à ≈ 0,3 s | Hardware + firmware |
+| LED d'éclairage par MOSFET (Q4) seulement pendant la capture | ≈ 13 mA limités à ≈ 0,3 s | Hardware + firmware |
 | Arrêt des photos sous 3,3 V | Protège la LiPo et garde le CD4013 au-dessus de 3 V | Firmware |
 
 Non montés sur la carte V4 : filtres RC du PIR et shunt de mesure. Si des réveils fantômes apparaissent pendant le Wi-Fi,

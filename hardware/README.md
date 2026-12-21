@@ -21,7 +21,7 @@ CD4013 bascule 2 : Q̄2 ──────────────────�
 
 1. Un oiseau bouge : PIR = 1, Q1 et Q3 conduisent, la carte s'allume.
 2. L'ESP32 maintient l'alimentation (G33 = 1) puis envoie une impulsion **G4 → SET2** : Q̄2 = 0, le bouton est relâché.
-3. Photo (G13 = 1 pour la LED IR, ce qui réarme la bascule), puis nouvelle impulsion G4 pour rebloquer.
+3. Photo (G13 = 1 pour la LED rouge, ce qui réarme la bascule), puis nouvelle impulsion G4 pour rebloquer.
 4. Envoi MQTT, compte à rebours de 5 min dans le BM8563, G33 = 0.
 5. Fin du délai : le BM8563 rallume la carte (GPIO37 = 0), impulsion **G13 → RESET2** : Q̄2 = 1, PIR réarmé.
 
@@ -37,8 +37,8 @@ CD4013 bascule 2 : Q̄2 ──────────────────�
 | R2 | **1 MΩ** (validé) | Pull-down de la grille de Q1 ; la grille monte à ≈ 3 V au lieu de 2,1 V avec 2,2 kΩ |
 | R3, R4 | **100 à 120 kΩ** (validé avec 120 kΩ) | Pull-down de G4 et G13 quand l'ESP32 est coupé |
 | Q4 | IRLZ44N | Commande de la LED d'éclairage, grille sur G13 |
-| R5 | 47 Ω (LED IR) / 150 Ω (LED rouge de test) | Limite le courant de la LED (≈ 50 mA en IR) |
-| D1 | LED IR 850 nm (à confirmer) | Éclairage pendant la photo |
+| R5 | 150 Ω | Limite le courant de la LED rouge (≈ 13 mA à 4 V) |
+| D1 | LED rouge 5 mm | Éclairage pendant la photo (choix final : la caméra voit l'IR, mais LED rouge retenue) |
 
 Câblage trou par trou sur la breadboard : [`cablage_v4.md`](cablage_v4.md).
 Carte soudée (plaque A–R × 1–24) : [`soudure_v4.md`](soudure_v4.md), schéma [`schema_v4.svg`](schema_v4.svg), netlist [`nichoir_v4.NET`](nichoir_v4.NET).

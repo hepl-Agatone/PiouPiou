@@ -9,7 +9,7 @@ Chaque réveil exécute **une seule séquence** dans `setup()`, puis coupe l'ali
 
 | Cause du réveil (registre 0x01 du BM8563) | Séquence | Action |
 |---|---|---|
-| Aucun drapeau | A : PIR ou bouton | Bloque le PIR (G4), photo avec LED IR, MQTT, lance le délai de 5 min |
+| Aucun drapeau | A : PIR ou bouton | Bloque le PIR (G4), photo avec LED rouge, MQTT, lance le délai de 5 min |
 | `TF = 1` | B : fin du délai | Réarme le PIR (impulsion G13) |
 | `AF = 1` | C : heartbeat quotidien | Niveau batterie en MQTT, recalage de la RTC (NTP) |
 
